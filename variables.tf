@@ -176,7 +176,7 @@ encryption of message content, applied to both the primary queue and the DLQ.
 Null (default) uses SSE-SQS — Amazon-owned/managed keys
 (sqs_managed_sse_enabled = true) — which is already encryption-at-rest by
 default and cannot be turned off entirely by this module. Wire from
-tf-mod-aws-kms (arn output) for a CMK, which enables CloudTrail-auditable,
+terraform-aws-kms (arn output) for a CMK, which enables CloudTrail-auditable,
 independently revocable key access for PII-bearing queues.
 EOT
  type = string
@@ -319,7 +319,7 @@ when redrive_allow_policy_type = "byQueue" (up to 10 ARNs, an SQS-enforced
 limit). Defaults to an empty list, in which case the module falls back to
 allowing only this module's own primary queue (arn) to redrive into its own
 DLQ — the minimum viable, always-safe default. Typically the arn output of
-other tf-mod-aws-sqs instances that should share this DLQ.
+other terraform-aws-sqs instances that should share this DLQ.
 EOT
  type = list(string)
  default = []

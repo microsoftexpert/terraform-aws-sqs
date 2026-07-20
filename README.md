@@ -39,17 +39,17 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-sqs` is a **Phase 2 App Integration & Messaging** module. It consumes nothing to function — a queue with no KMS key and no policy is already a complete, secure-by-default deployment — but it wires optionally to `tf-mod-aws-kms` for a CMK, and it is a common fan-out target for `tf-mod-aws-sns` subscriptions.
+`terraform-aws-sqs` is a **Phase 2 App Integration & Messaging** module. It consumes nothing to function — a queue with no KMS key and no policy is already a complete, secure-by-default deployment — but it wires optionally to `terraform-aws-kms` for a CMK, and it is a common fan-out target for `terraform-aws-sns` subscriptions.
 
 ```mermaid
 flowchart LR
- kms["tf-mod-aws-kms"]
- sns["tf-mod-aws-sns"]
- sqs["tf-mod-aws-sqs"]
- kstream["tf-mod-aws-kinesis-stream"]
- kfirehose["tf-mod-aws-kinesis-firehose"]
- msk["tf-mod-aws-msk"]
- mq["tf-mod-aws-mq"]
+ kms["terraform-aws-kms"]
+ sns["terraform-aws-sns"]
+ sqs["terraform-aws-sqs"]
+ kstream["terraform-aws-kinesis-stream"]
+ kfirehose["terraform-aws-kinesis-firehose"]
+ msk["terraform-aws-msk"]
+ mq["terraform-aws-mq"]
 
  kms -. "kms_key_arn (SSE-KMS)".-> sns
  kms -. "kms_key_arn (SSE-KMS)".-> sqs
@@ -69,7 +69,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
- subgraph SQSMOD["tf-mod-aws-sqs"]
+ subgraph SQSMOD["terraform-aws-sqs"]
  q["aws_sqs_queue.this<br/>(keystone — primary/source queue)"]
  dlq["aws_sqs_queue.dlq<br/>(for_each keyed on enable_dlq, default ON)"]
  rp["aws_sqs_queue_redrive_policy.this<br/>queue_url = this.id<br/>deadLetterTargetArn = dlq.arn"]
@@ -143,7 +143,7 @@ Least-privilege actions the Terraform identity needs to create, read, update, an
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-sqs/
+terraform-aws-sqs/
 ├── providers.tf # terraform{} + required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name, fifo_queue, queue behavior, encryption, DLQ/redrive, tags, timeouts
 ├── main.tf # locals (DLQ/policy for_each maps) + aws_sqs_queue.this/.dlq + redrive resources
@@ -158,7 +158,7 @@ tf-mod-aws-sqs/
 
 ```hcl
 module "orders_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name = "orders"
 
@@ -171,7 +171,7 @@ module "orders_queue" {
 
 This one call creates the `orders` queue, encrypted with SSE-SQS, plus an `orders-dlq` dead-letter queue with a `maxReceiveCount` of 5 and a `byQueue` redrive-allow policy scoped to `orders`' own ARN — the full secure-by-default topology, no extra wiring required.
 
-> ⚠️ Pin the source with `?ref=v1.0.0` — never a branch. Wire `kms_key_arn` from `tf-mod-aws-kms` for a customer-managed key, and `queue_policy` from an `aws_iam_policy_document` data source for cross-account/service access — see the Example Library.
+> ⚠️ Pin the source with `?ref=v1.0.0` — never a branch. Wire `kms_key_arn` from `terraform-aws-kms` for a customer-managed key, and `queue_policy` from an `aws_iam_policy_document` data source for cross-account/service access — see the Example Library.
 
 ---
 
@@ -183,8 +183,8 @@ Optional, by-reference only — this module does not depend on any sibling modul
 
 | Input | Type | Source module |
 |---|---|---|
-| `kms_key_arn` | `string` (optional, default `null`) | `tf-mod-aws-kms` (CMK `arn`) — omit to use SSE-SQS Amazon-managed encryption |
-| `redrive_allow_source_queue_arns` | `list(string)` (optional, default `[]`) | Other `tf-mod-aws-sqs` instances' `arn` output, or any same-account queue ARN |
+| `kms_key_arn` | `string` (optional, default `null`) | `terraform-aws-kms` (CMK `arn`) — omit to use SSE-SQS Amazon-managed encryption |
+| `redrive_allow_source_queue_arns` | `list(string)` (optional, default `[]`) | Other `terraform-aws-sqs` instances' `arn` output, or any same-account queue ARN |
 | `queue_policy` | `string` (optional JSON, default `null`) | Typically rendered from an `aws_iam_policy_document` data source in the caller's root module |
 
 ### Emits
@@ -192,7 +192,7 @@ Optional, by-reference only — this module does not depend on any sibling modul
 | Output | Description | Consumed by |
 |---|---|---|
 | `id` | URL of the primary queue (`https://sqs.<region>.amazonaws.com/<account-id>/<name>`) — **note this is a URL, not the ARN** | App/producer/consumer configuration, Lambda event source mappings |
-| `arn` | ARN of the primary queue (`arn:aws:sqs:<region>:<account-id>:<name>`) — the cross-resource reference type | `tf-mod-aws-iam-policy`, `tf-mod-aws-sns` (subscription/topic policy), Lambda event source mapping, `redrive_allow_source_queue_arns` on sibling DLQ modules |
+| `arn` | ARN of the primary queue (`arn:aws:sqs:<region>:<account-id>:<name>`) — the cross-resource reference type | `terraform-aws-iam-policy`, `terraform-aws-sns` (subscription/topic policy), Lambda event source mapping, `redrive_allow_source_queue_arns` on sibling DLQ modules |
 | `name` | Queue name | Tagging, monitoring, dashboards |
 | `url` | Alias of `id` | Same consumers as `id`, for callers who prefer the explicit name |
 | `dlq_id` | URL of the DLQ (`null` when `enable_dlq = false`) | Consumer tooling that reads the DLQ directly for replay/inspection |
@@ -209,7 +209,7 @@ Optional, by-reference only — this module does not depend on any sibling modul
 
 ```hcl
 module "notifications_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name = "notifications"
 }
@@ -222,7 +222,7 @@ Creates `notifications` (SSE-SQS encrypted) plus `notifications-dlq` with defaul
 
 ```hcl
 module "payment_events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name                        = "payment-events.fifo"
   fifo_queue                  = true
@@ -237,7 +237,7 @@ The DLQ is automatically named `payment-events-dlq.fifo` and inherits `fifo_queu
 
 ```hcl
 module "trade_events" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name                  = "trade-events.fifo"
   fifo_queue            = true
@@ -260,7 +260,7 @@ provider "aws" {
 }
 
 module "orders_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name = "orders"
 
@@ -278,12 +278,12 @@ module "orders_queue" {
 
 ```hcl
 module "kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   name   = "casey-sqs"
 }
 
 module "npi_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name        = "loan-applications"
   kms_key_arn = module.kms.arn # SSE-KMS on both this and the DLQ; SSE-SQS is dropped
@@ -296,7 +296,7 @@ module "npi_queue" {
 
 ```hcl
 module "flaky_consumer_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name                       = "webhook-deliveries"
   max_receive_count          = 10 # allow more retries before declaring a message poison
@@ -310,7 +310,7 @@ module "flaky_consumer_queue" {
 
 ```hcl
 module "shared_dlq" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name       = "shared-poison-queue"
   enable_dlq = false # this queue IS a DLQ; it does not need its own DLQ
@@ -323,7 +323,7 @@ module "shared_dlq" {
 }
 ```
 
-> ℹ️ Point sibling `tf-mod-aws-sqs` instances' `redrive_policy`-equivalent (their own `enable_dlq = false` and a manual `aws_sqs_queue_redrive_policy` in the root, or use each queue's own DLQ) at `module.shared_dlq.arn` if a single shared DLQ across teams is the intended topology — see SCOPE.md Design decisions for the tradeoff.
+> ℹ️ Point sibling `terraform-aws-sqs` instances' `redrive_policy`-equivalent (their own `enable_dlq = false` and a manual `aws_sqs_queue_redrive_policy` in the root, or use each queue's own DLQ) at `module.shared_dlq.arn` if a single shared DLQ across teams is the intended topology — see SCOPE.md Design decisions for the tradeoff.
 </details>
 
 <details>
@@ -331,7 +331,7 @@ module "shared_dlq" {
 
 ```hcl
 module "ephemeral_test_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name       = "ci-smoke-test"
   enable_dlq = false # opt-out of the secure baseline — document the exception
@@ -360,7 +360,7 @@ data "aws_iam_policy_document" "sns_to_sqs" {
     condition {
       test     = "ArnEquals"
       variable = "aws:SourceArn"
-      values   = [module.orders_topic.arn] # tf-mod-aws-sns
+      values   = [module.orders_topic.arn] # terraform-aws-sns
     }
   }
 
@@ -370,7 +370,7 @@ data "aws_iam_policy_document" "sns_to_sqs" {
 }
 
 module "orders_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name         = "orders"
   queue_policy = data.aws_iam_policy_document.sns_to_sqs.json
@@ -391,7 +391,7 @@ locals {
 }
 
 module "queues" {
-  source   = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source   = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
   for_each = local.queues
 
   name              = each.key
@@ -411,7 +411,7 @@ output "queue_arns" {
 
 ```hcl
 module "batch_jobs_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name                       = "batch-jobs"
   receive_wait_time_seconds  = 20  # long polling — fewer empty ReceiveMessage calls
@@ -425,7 +425,7 @@ module "batch_jobs_queue" {
 
 ```hcl
 module "orders_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name                      = "orders"
   redrive_allow_policy_type = "denyAll" # DLQ resource stays; no queue may redrive into it
@@ -445,7 +445,7 @@ import {
 }
 
 module "orders_queue" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
 
   name = "orders"
   #... match the existing queue's configuration before running plan/apply
@@ -458,18 +458,18 @@ module "orders_queue" {
 
 ```hcl
 module "kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   name   = "casey-messaging"
 }
 
 module "orders_topic" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-sns?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-sns?ref=v1.0.0"
   name        = "orders"
   kms_key_arn = module.kms.arn
 }
 
 module "orders_queue" {
-  source      = "git::https://github.com/microsoftexpert/tf-mod-aws-sqs?ref=v1.0.0"
+  source      = "git::https://github.com/microsoftexpert/terraform-aws-sqs?ref=v1.0.0"
   name        = "orders"
   kms_key_arn = module.kms.arn
 
@@ -506,7 +506,7 @@ resource "aws_sns_topic_subscription" "orders_to_queue" {
 
 resource "aws_lambda_event_source_mapping" "orders_consumer" {
   event_source_arn = module.orders_queue.arn
-  function_name    = module.orders_processor.arn # tf-mod-aws-lambda (Phase 7)
+  function_name    = module.orders_processor.arn # terraform-aws-lambda (Phase 7)
   batch_size       = 10
 }
 ```
@@ -638,7 +638,7 @@ tags_all = { "Environment" = "prod", "ManagedBy" = "terraform" }
 - AWS — *Amazon SQS FIFO queues* and *high-throughput FIFO queues* (Developer Guide)
 - AWS — *Amazon SQS server-side encryption (SSE-SQS / SSE-KMS)* (Developer Guide)
 - AWS — *Amazon SQS quotas* (per-Region and per-queue limits)
-- — `tf-mod-aws-kms`, `tf-mod-aws-sns`, `tf-mod-aws-iam-policy` (sibling modules)
+- — `terraform-aws-kms`, `terraform-aws-sns`, `terraform-aws-iam-policy` (sibling modules)
 
 ---
 

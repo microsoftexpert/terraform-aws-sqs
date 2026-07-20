@@ -1,4 +1,4 @@
-# tf-mod-aws-sqs — SCOPE
+# terraform-aws-sqs — SCOPE
 
 Composite **app-integration** module for a secure-by-default Amazon SQS queue.
 It owns the primary queue and its dead-letter queue (DLQ), the redrive
@@ -24,10 +24,10 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`/`id`, never created here:
 
-- KMS CMK for SSE-KMS — supplied by `tf-mod-aws-kms` via `kms_key_arn` (optional, default `null` → SSE-SQS Amazon-managed encryption instead of a CMK)
-- Redrive-allow source queue ARNs — caller-supplied `list(string)`, typically the `arn` output of one or more other `tf-mod-aws-sqs` instances (or any other AWS-account queue that should be permitted to redrive into this module's DLQ)
+- KMS CMK for SSE-KMS — supplied by `terraform-aws-kms` via `kms_key_arn` (optional, default `null` → SSE-SQS Amazon-managed encryption instead of a CMK)
+- Redrive-allow source queue ARNs — caller-supplied `list(string)`, typically the `arn` output of one or more other `terraform-aws-sqs` instances (or any other AWS-account queue that should be permitted to redrive into this module's DLQ)
 - Producers/consumers (Lambda event source mappings, ECS tasks, SNS subscriptions, EventBridge targets) — own their own IAM policies and are wired to this module's `arn`/`id` by the caller, not created here
-- CloudWatch alarms on DLQ depth/age — belong to `tf-mod-aws-cloudwatch-log-group` / a future `tf-mod-aws-cloudwatch-alarm` module, not this one
+- CloudWatch alarms on DLQ depth/age — belong to `terraform-aws-cloudwatch-log-group` / a future `terraform-aws-cloudwatch-alarm` module, not this one
 
 ## Consumes
 
@@ -37,8 +37,8 @@ valid, secure-by-default deployment):
 
 | Input | Type | Source module |
 |---|---|---|
-| `kms_key_arn` | `string` (optional, default `null`) | `tf-mod-aws-kms` (CMK `arn`) — omit to use SSE-SQS Amazon-managed encryption |
-| `redrive_allow_source_queue_arns` | `list(string)` (optional, default `[]`) | Other `tf-mod-aws-sqs` instances' `arn` output, or any same-account queue ARN |
+| `kms_key_arn` | `string` (optional, default `null`) | `terraform-aws-kms` (CMK `arn`) — omit to use SSE-SQS Amazon-managed encryption |
+| `redrive_allow_source_queue_arns` | `list(string)` (optional, default `[]`) | Other `terraform-aws-sqs` instances' `arn` output, or any same-account queue ARN |
 | `queue_policy` | `string` (optional JSON, default `null`) | Typically rendered from `aws_iam_policy_document` in the root module, referencing this module's own `arn` (a chicken/egg pattern resolved via a two-pass plan or a data source keyed on the queue name) |
 
 ## Required IAM permissions
@@ -83,7 +83,7 @@ Least-privilege actions the Terraform identity needs:
 | Output | Description | Consumed by |
 |---|---|---|
 | `id` | URL of the primary queue (e.g. `https://sqs.<region>.amazonaws.com/<account-id>/<name>`) — **note this is a URL, not the ARN**, and is the value SDKs use for `SendMessage`/`ReceiveMessage` calls | Application/producer/consumer configuration (env vars, Lambda event source mappings) |
-| `arn` | ARN of the primary queue (`arn:aws:sqs:<region>:<account-id>:<name>`) — the cross-resource reference type | `tf-mod-aws-iam-policy` (resource ARNs in IAM statements), `tf-mod-aws-sns` (subscription/topic policy), Lambda event source mapping, `redrive_allow_source_queue_arns` on sibling DLQ modules |
+| `arn` | ARN of the primary queue (`arn:aws:sqs:<region>:<account-id>:<name>`) — the cross-resource reference type | `terraform-aws-iam-policy` (resource ARNs in IAM statements), `terraform-aws-sns` (subscription/topic policy), Lambda event source mapping, `redrive_allow_source_queue_arns` on sibling DLQ modules |
 | `name` | Queue name | Tagging, monitoring, dashboards |
 | `url` | Alias of `id` (the provider exposes both attribute names for the same value) | Same consumers as `id`, for callers who prefer the explicit name |
 | `dlq_id` | URL of the DLQ (`null` when `enable_dlq = false`) | Consumer tooling that reads the DLQ directly for replay/inspection |
@@ -181,13 +181,13 @@ Least-privilege actions the Terraform identity needs:
     by the maintainability and drift-detection benefits above.
 - **DLQ modeled as a second `aws_sqs_queue` inside the same composite**, not a
   separate module, because a DLQ has no independent lifecycle meaning apart
-  from the queue it protects — splitting it into its own `tf-mod-aws-sqs`
+  from the queue it protects — splitting it into its own `terraform-aws-sqs`
   call would force every caller wanting a DLQ to hand-wire two module
   instances plus the redrive resources every time. Keeping it in one
   composite call is the ergonomic default; a caller who genuinely wants a
   DLQ shared across multiple source queues can still set `enable_dlq = false`
   here and point `redrive_allow_source_queue_arns` at a separately-managed
-  `tf-mod-aws-sqs` instance acting as the shared DLQ.
+  `terraform-aws-sqs` instance acting as the shared DLQ.
 - **`queue_policy` kept as a single opaque JSON string variable** (not a
   deeply-typed `object()`) because IAM/resource policy documents are
   naturally expressed via `aws_iam_policy_document` data sources or
